@@ -1,12 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const { uploadBufferToCloudinary } = require('../services/cloudinary');
 
 const hallsUploadDir = path.join(__dirname, '..', 'uploads', 'halls');
 const avatarsUploadDir = path.join(__dirname, '..', 'uploads', 'avatars');
 
-fs.mkdirSync(hallsUploadDir, { recursive: true });
-fs.mkdirSync(avatarsUploadDir, { recursive: true });
+if (process.env.VERCEL !== '1') {
+  fs.mkdirSync(hallsUploadDir, { recursive: true });
+  fs.mkdirSync(avatarsUploadDir, { recursive: true });
+}
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -21,7 +24,7 @@ const ALLOWED_VIDEO_MIME_TYPES = new Set([
   'video/quicktime',
 ]);
 
-const hallImageStorage = multer.diskStorage({
+const localHallImageStorage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     cb(null, hallsUploadDir);
   },
@@ -56,7 +59,7 @@ const hallMediaFileFilter = (_req, file, cb) => {
  * - `video` up to 1 file
  */
 const uploadHallMedia = multer({
-  storage: hallImageStorage,
+  storage: process.env.VERCEL === '1' ? multer.memoryStorage() : localHallImageStorage,
   fileFilter: hallMediaFileFilter,
   limits: {
     files: 16,
@@ -64,7 +67,7 @@ const uploadHallMedia = multer({
   },
 });
 
-const avatarStorage = multer.diskStorage({
+const localAvatarStorage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     cb(null, avatarsUploadDir);
   },
@@ -85,16 +88,44 @@ const avatarFileFilter = (_req, file, cb) => {
 };
 
 const uploadAvatar = multer({
-  storage: avatarStorage,
+  storage: process.env.VERCEL === '1' ? multer.memoryStorage() : localAvatarStorage,
   fileFilter: avatarFileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,
   },
 });
 
+const persistUploadedFiles = async (req, res, next) => {
+  if (process.env.VERCEL !== '1') {
+    return next();
+  }
+
+  const files = req.file
+    ? [req.file]
+    : Object.values(req.files || {}).flat();
+
+  if (!files.length) {
+    return next();
+  }
+
+  try {
+    for (const file of files) {
+      const resourceType = file.mimetype.startsWith('video/') ? 'video' : 'image';
+      const folder = file.fieldname === 'avatar' ? 'hallhub/avatars' : 'hallhub/halls';
+      const uploaded = await uploadBufferToCloudinary(file.buffer, folder, resourceType);
+      file.path = uploaded.secure_url;
+      file.filename = uploaded.public_id;
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   uploadHallMedia,
   uploadAvatar,
+  persistUploadedFiles,
   hallsUploadDir,
   avatarsUploadDir,
 };

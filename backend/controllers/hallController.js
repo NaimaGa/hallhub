@@ -1,18 +1,39 @@
-const fs = require('fs');
-const path = require('path');
 const mongoose = require('mongoose');
 const Hall = require('../models/Hall');
 const Hotel = require('../models/Hotel');
+const {
+  deleteStoredMedia,
+  isCloudinaryAssetUrl,
+} = require('../services/cloudinary');
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-const toPublicImagePath = (filename) => `/uploads/halls/${filename}`;
+const getUploadedMediaUrl = (file, folder) =>
+  file.path?.startsWith('https://res.cloudinary.com/')
+    ? file.path
+    : `/uploads/${folder}/${file.filename}`;
 
 const mapUploadedImages = (files = []) =>
-  files.map((file) => toPublicImagePath(file.filename));
+  files.map((file) => getUploadedMediaUrl(file, 'halls'));
 
 const mapUploadedVideo = (files = []) =>
-  files[0] ? toPublicImagePath(files[0].filename) : '';
+  files[0] ? getUploadedMediaUrl(files[0], 'halls') : '';
+
+const getDirectImageUrls = (value) => {
+  if (value === undefined) return [];
+  if (
+    !Array.isArray(value) ||
+    !value.every((url) => isCloudinaryAssetUrl(url, 'image'))
+  ) {
+    return null;
+  }
+  return value;
+};
+
+const getDirectVideoUrl = (value) => {
+  if (value === undefined || value === '') return '';
+  return isCloudinaryAssetUrl(value, 'video') ? value : null;
+};
 
 /**
  * Amenities may arrive as JSON string, comma-separated string, or array
@@ -90,17 +111,6 @@ const validateHallPayload = ({ hallName, capacity, pricePerDay }, { partial = fa
   }
 
   return errors;
-};
-
-const unlinkHallImages = (imagePaths = []) => {
-  for (const imagePath of imagePaths) {
-    if (!imagePath || typeof imagePath !== 'string') continue;
-    const relative = imagePath.replace(/^\//, '');
-    const absolute = path.join(__dirname, '..', relative);
-    fs.promises.unlink(absolute).catch(() => {
-      // Ignore missing files on disk
-    });
-  }
 };
 
 const getOwnedHotel = async (ownerId) => Hotel.findOne({ ownerId });
@@ -342,7 +352,15 @@ const createHall = async (req, res) => {
     );
     const maxAllowedImages = isPlus ? 15 : 5;
 
-    const images = mapUploadedImages(req.files?.images || []);
+    const directImages = getDirectImageUrls(req.body.images);
+    if (!directImages) {
+      return res.status(400).json({ message: 'Invalid uploaded image URLs' });
+    }
+
+    const images = [
+      ...directImages,
+      ...mapUploadedImages(req.files?.images || []),
+    ];
     if (images.length > maxAllowedImages) {
       return res.status(400).json({
         message: `A hall can have at most ${maxAllowedImages} images${
@@ -351,7 +369,12 @@ const createHall = async (req, res) => {
       });
     }
 
-    const videoUrl = mapUploadedVideo(req.files?.video || []);
+    const directVideoUrl = getDirectVideoUrl(req.body.videoUrl);
+    if (directVideoUrl === null) {
+      return res.status(400).json({ message: 'Invalid uploaded video URL' });
+    }
+    const videoUrl =
+      directVideoUrl || mapUploadedVideo(req.files?.video || []);
 
     const hall = await Hall.create({
       hotelId: hotel._id,
@@ -452,7 +475,15 @@ const updateHall = async (req, res) => {
     );
     const maxAllowedImages = isPlus ? 15 : 5;
 
-    const newImages = mapUploadedImages(req.files?.images || []);
+    const directImages = getDirectImageUrls(req.body.images);
+    if (!directImages) {
+      return res.status(400).json({ message: 'Invalid uploaded image URLs' });
+    }
+    const newImages = [
+      ...directImages,
+      ...mapUploadedImages(req.files?.images || []),
+    ];
+    const removedMedia = [];
     if (newImages.length) {
       const shouldReplace = parseBoolean(replaceImages, false);
       if (shouldReplace) {
@@ -463,7 +494,7 @@ const updateHall = async (req, res) => {
             }`,
           });
         }
-        unlinkHallImages(hall.images);
+        removedMedia.push(...hall.images);
         hall.images = newImages;
       } else {
         const merged = [...hall.images, ...newImages];
@@ -479,9 +510,14 @@ const updateHall = async (req, res) => {
       touched = true;
     }
 
-    const newVideoUrl = mapUploadedVideo(req.files?.video || []);
+    const directVideoUrl = getDirectVideoUrl(req.body.videoUrl);
+    if (directVideoUrl === null) {
+      return res.status(400).json({ message: 'Invalid uploaded video URL' });
+    }
+    const newVideoUrl =
+      directVideoUrl || mapUploadedVideo(req.files?.video || []);
     if (newVideoUrl) {
-      unlinkHallImages(hall.videoUrl ? [hall.videoUrl] : []);
+      if (hall.videoUrl) removedMedia.push(hall.videoUrl);
       hall.videoUrl = newVideoUrl;
       touched = true;
     }
@@ -494,6 +530,7 @@ const updateHall = async (req, res) => {
     }
 
     await hall.save();
+    await deleteStoredMedia(removedMedia, 'halls');
 
     return res.status(200).json({
       message: 'Hall updated successfully',
@@ -535,7 +572,10 @@ const deleteHall = async (req, res) => {
       return res.status(404).json({ message: 'Hall not found' });
     }
 
-    unlinkHallImages([...hall.images, ...(hall.videoUrl ? [hall.videoUrl] : [])]);
+    await deleteStoredMedia([
+      ...hall.images,
+      ...(hall.videoUrl ? [hall.videoUrl] : []),
+    ], 'halls');
 
     return res.status(200).json({
       message: 'Hall deleted successfully',

@@ -7,7 +7,10 @@ const {
   adminAvailable,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
-const { uploadAvatar } = require('../middleware/uploadMiddleware');
+const {
+  persistUploadedFiles,
+  uploadAvatar,
+} = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
@@ -16,7 +19,19 @@ router.post('/login', login);
 router.get('/admin-available', adminAvailable);
 router.get('/me', protect, getMe);
 router.get('/profile', protect, getMe);
-router.put('/profile', protect, uploadAvatar.single('avatar'), updateProfile);
-router.patch('/profile', protect, uploadAvatar.single('avatar'), updateProfile);
+router.put(
+  '/profile',
+  protect,
+  uploadAvatar.single('avatar'),
+  persistUploadedFiles,
+  updateProfile
+);
+router.patch(
+  '/profile',
+  protect,
+  uploadAvatar.single('avatar'),
+  persistUploadedFiles,
+  updateProfile
+);
 
 module.exports = router;

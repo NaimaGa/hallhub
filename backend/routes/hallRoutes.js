@@ -14,7 +14,10 @@ const {
   optionalProtect,
   authorize,
 } = require('../middleware/authMiddleware');
-const { uploadHallMedia } = require('../middleware/uploadMiddleware');
+const {
+  persistUploadedFiles,
+  uploadHallMedia,
+} = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
@@ -37,6 +40,7 @@ router.post(
     { name: 'images', maxCount: 15 },
     { name: 'video', maxCount: 1 },
   ]),
+  persistUploadedFiles,
   createHall
 );
 
@@ -48,6 +52,7 @@ router.put(
     { name: 'images', maxCount: 15 },
     { name: 'video', maxCount: 1 },
   ]),
+  persistUploadedFiles,
   updateHall
 );
 router.patch(
@@ -58,6 +63,7 @@ router.patch(
     { name: 'images', maxCount: 15 },
     { name: 'video', maxCount: 1 },
   ]),
+  persistUploadedFiles,
   updateHall
 );
 

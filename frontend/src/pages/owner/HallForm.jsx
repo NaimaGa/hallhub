@@ -3,6 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { API_BASE } from '../../utils/auth';
 import api, { getApiError } from '../../utils/api';
+import {
+  cloudinaryUploadsEnabled,
+  uploadAsset,
+} from '../../utils/uploads';
 
 const AMENITY_OPTIONS = [
   'Sound System',
@@ -197,16 +201,36 @@ function HallForm() {
     try {
       setSaving(true);
 
-      const body = new FormData();
-      body.append('hallName', form.hallName.trim());
-      body.append('capacity', String(form.capacity));
-      body.append('pricePerDay', String(form.pricePerDay));
-      body.append('description', form.description.trim());
-      body.append('amenities', JSON.stringify(amenities));
-      body.append('isAvailable', String(form.isAvailable));
-      newFiles.forEach((file) => body.append('images', file));
-      if (newVideoFile) {
-        body.append('video', newVideoFile);
+      let body;
+      if (cloudinaryUploadsEnabled) {
+        const images = await Promise.all(
+          newFiles.map((file) => uploadAsset(file, 'hall-image'))
+        );
+        const videoUrl = newVideoFile
+          ? await uploadAsset(newVideoFile, 'hall-video')
+          : '';
+        body = {
+          hallName: form.hallName.trim(),
+          capacity: String(form.capacity),
+          pricePerDay: String(form.pricePerDay),
+          description: form.description.trim(),
+          amenities,
+          isAvailable: String(form.isAvailable),
+          images,
+          ...(videoUrl ? { videoUrl } : {}),
+        };
+      } else {
+        body = new FormData();
+        body.append('hallName', form.hallName.trim());
+        body.append('capacity', String(form.capacity));
+        body.append('pricePerDay', String(form.pricePerDay));
+        body.append('description', form.description.trim());
+        body.append('amenities', JSON.stringify(amenities));
+        body.append('isAvailable', String(form.isAvailable));
+        newFiles.forEach((file) => body.append('images', file));
+        if (newVideoFile) {
+          body.append('video', newVideoFile);
+        }
       }
 
       if (isEdit) {

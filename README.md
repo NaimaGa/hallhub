@@ -1,7 +1,7 @@
 # HallHub
 
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Node.js](https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20.19+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Express.js](https://img.shields.io/badge/Express-4.x-000000?style=for-the-badge&logo=express&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-5.x-646CFF?style=for-the-badge&logo=vite&logoColor=white)
@@ -27,7 +27,7 @@ Customers browse approved hotels and halls, request bookings, and track visits. 
 - [Frontend routes](#frontend-routes)
 - [API overview](#api-overview)
 - [Booking statuses](#booking-statuses)
-- [Railway deployment](#railway-deployment)
+- [Vercel deployment](#vercel-deployment)
 - [License](#license)
 
 ---
@@ -102,10 +102,10 @@ Abdiqani Abdulahi Hassan. Project documentation and written reports.
 | Layer | Technology |
 |-------|------------|
 | Frontend | React 18, Vite, React Router, Axios |
-| Backend | Node.js 18+, Express |
+| Backend | Node.js 20.19+, Express |
 | Database | MongoDB + Mongoose |
 | Auth | JWT + bcrypt |
-| Uploads | Multer (hall images and video) |
+| Uploads | Multer (local development), Cloudinary (persistent deployment media) |
 | Charts | Recharts |
 
 ---
@@ -140,6 +140,53 @@ Public signup supports `customer` and `hotel_owner`. An admin can be created wit
 4. Customer lands on **My Bookings**.
 
 Logout returns to the homepage.
+
+---
+
+## Vercel deployment
+
+The root `vercel.json` builds the Vite frontend and Express API as one Vercel project. Keep the Vercel project's **Root Directory** at the repository root. The API is served under `/api`; leave `VITE_API_URL` empty so browser requests use the same domain.
+
+### Services to prepare
+
+1. Create a MongoDB Atlas database and a database user with access only to the HallHub database. Configure Atlas Network Access so Vercel Functions can reach the cluster. Vercel egress addresses can vary; if you use Atlas's `0.0.0.0/0` rule, use a unique strong database password and database-user permissions limited to this database.
+2. Create or use a Cloudinary account for persistent user avatars, hall images, and hall videos. The app signs browser uploads on the API and sends media directly to Cloudinary so file uploads do not pass through Vercel's request-size-limited Functions. No Cloudinary account or paid plan is provisioned by this repository.
+3. Import `NaimaGa/hallhub` into Vercel as a project and deploy from the repository root. Do not set the project root to `frontend` or `backend`.
+
+### Vercel environment variables
+
+Add these in **Project Settings → Environment Variables** for each environment where you deploy (Production and Preview as applicable):
+
+| Variable | Value |
+|---|---|
+| `MONGODB_URI` | Atlas connection string, e.g. `mongodb+srv://<db-user>:<db-password>@<cluster>/<database>?retryWrites=true&w=majority` |
+| `JWT_SECRET` | A unique random secret; generate locally with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret; keep private |
+| `VITE_MEDIA_UPLOAD_MODE` | `cloudinary` (build-time frontend setting required for persistent uploads) |
+
+Optional:
+
+| Variable | Value |
+|---|---|
+| `CLIENT_URL` | Full origin for a custom frontend domain, e.g. `https://hallhub.example.com`; Vercel deployment URLs are allowed automatically |
+| `CLIENT_URLS` | Comma-separated additional trusted frontend origins if the frontend is hosted separately |
+| `VITE_API_URL` | Leave unset or empty for this single-domain deployment; set a backend base URL only if you intentionally host the API separately |
+
+Do not set `PORT` on Vercel. Vercel supplies runtime environment values such as `VERCEL_URL` automatically.
+
+### First admin account
+
+Admin credentials are not seeded automatically by serverless requests. Create an uncommitted `backend/.env` with `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME` / `ADMIN_PHONE`, then run:
+
+```powershell
+npm --prefix backend run seed:admin
+```
+
+Use a unique strong admin password. Keep `backend/.env` local; never add secrets to Git or to the frontend's `VITE_` variables.
+
+After deployment, visit `https://<your-vercel-domain>/api/health` and confirm it returns `{"status":"ok","database":"connected"}`. Then verify signup/login, authenticated API routes, and uploading an avatar plus hall image/video. If media uploads fail, check the Cloudinary credentials and that `VITE_MEDIA_UPLOAD_MODE=cloudinary` was present during the latest build.
 
 ---
 

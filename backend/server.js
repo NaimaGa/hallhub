@@ -8,7 +8,7 @@ const { connectDB } = require('./config/db');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// --- CORS: local Vite + CLIENT_URL / CLIENT_URLS + Railway frontends in production ---
+// --- CORS: local Vite + configured frontend URLs + deployment preview URLs ---
 const allowedOrigins = new Set(
   [
     'http://localhost:5173',
@@ -18,6 +18,7 @@ const allowedOrigins = new Set(
     'http://localhost:5175',
     'http://127.0.0.1:5175',
     process.env.CLIENT_URL,
+    process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
     ...(process.env.CLIENT_URLS || '')
       .split(',')
       .map((o) => o.trim())
@@ -51,21 +52,30 @@ const isLocalViteOrigin = (origin) => {
   }
 };
 
+const isSameOrigin = (origin, req) => {
+  try {
+    const requestHost = (req.get('x-forwarded-host') || req.get('host') || '')
+      .split(',')[0]
+      .trim();
+    return new URL(origin).host === requestHost;
+  } catch {
+    return false;
+  }
+};
+
 app.use(
-  cors({
-    origin(origin, callback) {
-      // Non-browser / same-origin requests (no Origin header)
-      if (!origin) return callback(null, true);
-      if (
-        allowedOrigins.has(origin) ||
-        isLocalViteOrigin(origin) ||
-        isRailwayFrontendOrigin(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(new Error(`CORS blocked for origin: ${origin}`));
-    },
-    credentials: true,
+  cors((req, callback) => {
+    const origin = req.get('origin');
+    if (
+      !origin ||
+      allowedOrigins.has(origin) ||
+      isLocalViteOrigin(origin) ||
+      isRailwayFrontendOrigin(origin) ||
+      isSameOrigin(origin, req)
+    ) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
   })
 );
 
@@ -76,8 +86,24 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok' });
+app.get('/api/health', async (_req, res) => {
+  try {
+    await connectDB();
+    res.json({ status: 'ok', database: 'connected' });
+  } catch (error) {
+    console.error('Health check could not connect to MongoDB:', error.message);
+    res.status(503).json({ status: 'error', database: 'unavailable' });
+  }
+});
+
+app.use('/api', async (_req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error('Failed to connect to MongoDB:', error.message);
+    res.status(503).json({ message: 'Database is temporarily unavailable' });
+  }
 });
 
 app.use('/api/auth', require('./routes/authRoutes'));
@@ -88,6 +114,7 @@ app.use('/api/owner', require('./routes/ownerRoutes'));
 app.use('/api/bookings', require('./routes/bookingRoutes'));
 app.use('/api/plus', require('./routes/plusRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
+app.use('/api/uploads', require('./routes/uploadRoutes'));
 
 // Unknown API routes
 app.use('/api', (req, res) => {
@@ -150,10 +177,8 @@ const seedAdmin = async () => {
 };
 
 const startServer = async () => {
-  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
-
   try {
-    await connectDB(mongoUri);
+    await connectDB();
   } catch (err) {
     console.error('Failed to connect to MongoDB:', err.message);
     process.exit(1);
@@ -183,16 +208,18 @@ const startServer = async () => {
   });
 };
 
-process.on('unhandledRejection', (reason) => {
-  console.error('Unhandled promise rejection:', reason);
-  process.exit(1);
-});
+if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled promise rejection:', reason);
+    process.exit(1);
+  });
 
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught exception:', err);
-  process.exit(1);
-});
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught exception:', err);
+    process.exit(1);
+  });
 
-startServer();
+  startServer();
+}
 
 module.exports = app;

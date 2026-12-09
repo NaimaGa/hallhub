@@ -10,6 +10,10 @@ import {
   updateStoredUser,
 } from '../../utils/auth';
 import api, { getApiError } from '../../utils/api';
+import {
+  cloudinaryUploadsEnabled,
+  uploadAsset,
+} from '../../utils/uploads';
 
 function CustomerProfile() {
   const fileInputRef = useRef(null);
@@ -116,15 +120,29 @@ function CustomerProfile() {
     try {
       setSaving(true);
 
-      const body = new FormData();
-      body.append('fullName', form.fullName.trim());
-      body.append('email', form.email.trim());
-      body.append('phone', form.phone.trim());
-      if (form.password.trim()) {
-        body.append('password', form.password.trim());
-      }
-      if (avatarFile) {
-        body.append('avatar', avatarFile);
+      let body;
+      if (cloudinaryUploadsEnabled) {
+        const avatarUrl = avatarFile
+          ? await uploadAsset(avatarFile, 'avatar')
+          : '';
+        body = {
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          ...(form.password.trim() ? { password: form.password.trim() } : {}),
+          ...(avatarUrl ? { avatarUrl } : {}),
+        };
+      } else {
+        body = new FormData();
+        body.append('fullName', form.fullName.trim());
+        body.append('email', form.email.trim());
+        body.append('phone', form.phone.trim());
+        if (form.password.trim()) {
+          body.append('password', form.password.trim());
+        }
+        if (avatarFile) {
+          body.append('avatar', avatarFile);
+        }
       }
 
       const { data } = await api.put('/api/auth/profile', body);

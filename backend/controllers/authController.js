@@ -1,9 +1,11 @@
-const fs = require('fs');
-const path = require('path');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Hotel = require('../models/Hotel');
+const {
+  deleteStoredMedia,
+  isCloudinaryAssetUrl,
+} = require('../services/cloudinary');
 
 const ALLOWED_REGISTER_ROLES = ['customer', 'hotel_owner'];
 
@@ -192,21 +194,6 @@ const getMe = async (req, res) => {
   }
 };
 
-const removeLocalAvatar = (avatarUrl) => {
-  if (!avatarUrl || !String(avatarUrl).startsWith('/uploads/avatars/')) {
-    return;
-  }
-
-  const filePath = path.join(
-    __dirname,
-    '..',
-    'uploads',
-    'avatars',
-    path.basename(avatarUrl)
-  );
-  fs.unlink(filePath, () => {});
-};
-
 /**
  * PUT /api/auth/profile — protect middleware required
  */
@@ -256,12 +243,25 @@ const updateProfile = async (req, res) => {
       user.password = await bcrypt.hash(String(password).trim(), 10);
     }
 
-    if (req.file) {
-      removeLocalAvatar(user.avatarUrl);
-      user.avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    if (req.body.avatarUrl !== undefined) {
+      if (!isCloudinaryAssetUrl(req.body.avatarUrl, 'image')) {
+        return res.status(400).json({ message: 'Invalid uploaded avatar URL' });
+      }
+      const previousAvatarUrl = user.avatarUrl;
+      user.avatarUrl = req.body.avatarUrl;
+      await user.save();
+      await deleteStoredMedia([previousAvatarUrl], 'avatars');
+    } else if (req.file) {
+      const previousAvatarUrl = user.avatarUrl;
+      user.avatarUrl =
+        req.file.path?.startsWith('https://res.cloudinary.com/')
+          ? req.file.path
+          : `/uploads/avatars/${req.file.filename}`;
+      await user.save();
+      await deleteStoredMedia([previousAvatarUrl], 'avatars');
+    } else {
+      await user.save();
     }
-
-    await user.save();
 
     return res.status(200).json({
       message: 'Profile updated successfully',
