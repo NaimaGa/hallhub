@@ -145,12 +145,12 @@ Logout returns to the homepage.
 
 ## Vercel deployment
 
-The root `vercel.json` builds the Vite frontend and Express API as one Vercel project. Keep the Vercel project's **Root Directory** at the repository root. The API is served under `/api`; leave `VITE_API_URL` empty so browser requests use the same domain.
+The root `vercel.json` defines two Vercel Services in one project: `backend` (Express) and `frontend` (Vite). The public `/api/(.*)` rewrite routes requests to the backend without changing the `/api` path; all other paths route to the frontend. The browser calls the API on the same domain, so no service binding is needed. Keep the Vercel project's **Root Directory** at the repository root and leave `VITE_API_URL` empty.
 
 ### Services to prepare
 
 1. Create a MongoDB Atlas database and a database user with access only to the HallHub database. Configure Atlas Network Access so Vercel Functions can reach the cluster. Vercel egress addresses can vary; if you use Atlas's `0.0.0.0/0` rule, use a unique strong database password and database-user permissions limited to this database.
-2. Import `NaimaGa/hallhub` into Vercel as a project and deploy from the repository root. Do not set the project root to `frontend` or `backend`.
+2. Import `NaimaGa/hallhub` into Vercel as a **multi-service project** and deploy from the repository root. Do not import only the frontend or backend service, or set the project root to `frontend` or `backend`.
 3. In the Vercel project, create a **public** Blob store for avatars, hall images, and hall videos. The app displays these media publicly, and a store's access mode cannot be changed after creation. Connect the store to Production, Preview, and Development if needed. Keep the project on Vercel Hobby; do not enable paid usage or upgrade to a paid plan. Blob is available on all Vercel plans. Hobby currently includes 1 GB/month storage, 10,000 simple operations, 2,000 advanced operations, and 10 GB transfer. Monitor usage in Vercel and stop uploads if an allowance is reached. Vercel states Hobby users are not charged for additional Blob usage, but Blob access is paused after a limit is exceeded until the next eligible period. See [Vercel Blob pricing](https://vercel.com/docs/vercel-blob/usage-and-pricing).
 4. Use the store's default OIDC connection. Vercel supplies `BLOB_STORE_ID`, `VERCEL_OIDC_TOKEN`, and `BLOB_WEBHOOK_PUBLIC_KEY`; do not create or expose a long-lived `BLOB_READ_WRITE_TOKEN`.
 
