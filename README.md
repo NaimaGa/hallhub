@@ -105,7 +105,7 @@ Abdiqani Abdulahi Hassan. Project documentation and written reports.
 | Backend | Node.js 20.19+, Express |
 | Database | MongoDB + Mongoose |
 | Auth | JWT + bcrypt |
-| Uploads | Multer (local development), Cloudinary (persistent deployment media) |
+| Uploads | Multer (local development), Vercel Blob (persistent deployment media) |
 | Charts | Recharts |
 
 ---
@@ -150,8 +150,9 @@ The root `vercel.json` builds the Vite frontend and Express API as one Vercel pr
 ### Services to prepare
 
 1. Create a MongoDB Atlas database and a database user with access only to the HallHub database. Configure Atlas Network Access so Vercel Functions can reach the cluster. Vercel egress addresses can vary; if you use Atlas's `0.0.0.0/0` rule, use a unique strong database password and database-user permissions limited to this database.
-2. Create or use a Cloudinary account for persistent user avatars, hall images, and hall videos. The app signs browser uploads on the API and sends media directly to Cloudinary so file uploads do not pass through Vercel's request-size-limited Functions. No Cloudinary account or paid plan is provisioned by this repository.
-3. Import `NaimaGa/hallhub` into Vercel as a project and deploy from the repository root. Do not set the project root to `frontend` or `backend`.
+2. Import `NaimaGa/hallhub` into Vercel as a project and deploy from the repository root. Do not set the project root to `frontend` or `backend`.
+3. In the Vercel project, create a **public** Blob store for avatars, hall images, and hall videos. The app displays these media publicly, and a store's access mode cannot be changed after creation. Connect the store to Production, Preview, and Development if needed. Keep the project on Vercel Hobby; do not enable paid usage or upgrade to a paid plan. Blob is available on all Vercel plans. Hobby currently includes 1 GB/month storage, 10,000 simple operations, 2,000 advanced operations, and 10 GB transfer. Monitor usage in Vercel and stop uploads if an allowance is reached. Vercel states Hobby users are not charged for additional Blob usage, but Blob access is paused after a limit is exceeded until the next eligible period. See [Vercel Blob pricing](https://vercel.com/docs/vercel-blob/usage-and-pricing).
+4. Use the store's default OIDC connection. Vercel supplies `BLOB_STORE_ID`, `VERCEL_OIDC_TOKEN`, and `BLOB_WEBHOOK_PUBLIC_KEY`; do not create or expose a long-lived `BLOB_READ_WRITE_TOKEN`.
 
 ### Vercel environment variables
 
@@ -161,10 +162,17 @@ Add these in **Project Settings → Environment Variables** for each environment
 |---|---|
 | `MONGODB_URI` | Atlas connection string, e.g. `mongodb+srv://<db-user>:<db-password>@<cluster>/<database>?retryWrites=true&w=majority` |
 | `JWT_SECRET` | A unique random secret; generate locally with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
-| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
-| `CLOUDINARY_API_KEY` | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Cloudinary API secret; keep private |
-| `VITE_MEDIA_UPLOAD_MODE` | `cloudinary` (build-time frontend setting required for persistent uploads) |
+| `VITE_MEDIA_UPLOAD_MODE` | `blob` (build-time frontend setting required for persistent uploads) |
+
+Vercel adds the following Blob variables when you connect the store. Confirm they
+are present in the project environments; do not manually copy or expose the
+short-lived OIDC token:
+
+| Variable | Purpose |
+|---|---|
+| `BLOB_STORE_ID` | Identifies the connected store |
+| `VERCEL_OIDC_TOKEN` | Short-lived Vercel-managed Blob credential |
+| `BLOB_WEBHOOK_PUBLIC_KEY` | Verifies Blob upload callbacks |
 
 Optional:
 
@@ -174,7 +182,7 @@ Optional:
 | `CLIENT_URLS` | Comma-separated additional trusted frontend origins if the frontend is hosted separately |
 | `VITE_API_URL` | Leave unset or empty for this single-domain deployment; set a backend base URL only if you intentionally host the API separately |
 
-Do not set `PORT` on Vercel. Vercel supplies runtime environment values such as `VERCEL_URL` automatically.
+Do not set `PORT` on Vercel. Vercel supplies runtime environment values such as `VERCEL_URL` automatically. Do not set `BLOB_READ_WRITE_TOKEN`; this app uses short-lived presigned uploads with OIDC.
 
 ### First admin account
 
@@ -186,7 +194,7 @@ npm --prefix backend run seed:admin
 
 Use a unique strong admin password. Keep `backend/.env` local; never add secrets to Git or to the frontend's `VITE_` variables.
 
-After deployment, visit `https://<your-vercel-domain>/api/health` and confirm it returns `{"status":"ok","database":"connected"}`. Then verify signup/login, authenticated API routes, and uploading an avatar plus hall image/video. If media uploads fail, check the Cloudinary credentials and that `VITE_MEDIA_UPLOAD_MODE=cloudinary` was present during the latest build.
+For local development with Blob, connect the Development environment and run `vercel env pull backend/.env`; otherwise leave `VITE_MEDIA_UPLOAD_MODE` empty to use local disk uploads. After deployment, visit `https://<your-vercel-domain>/api/health` and confirm it returns `{"status":"ok","database":"connected"}`. Then verify signup/login, authenticated API routes, and uploading an avatar plus hall image/video. If Blob uploads fail, confirm the store is connected to the project and `VITE_MEDIA_UPLOAD_MODE=blob` was present during the latest build.
 
 ---
 

@@ -1,25 +1,51 @@
-import axios from 'axios';
+import { uploadPresigned } from '@vercel/blob/client';
 
-import api from './api';
+import { API_BASE, getToken } from './auth';
 
-export const cloudinaryUploadsEnabled =
-  import.meta.env.VITE_MEDIA_UPLOAD_MODE === 'cloudinary';
+export const blobUploadsEnabled =
+  import.meta.env.VITE_MEDIA_UPLOAD_MODE === 'blob';
 
 export const uploadAsset = async (file, assetType) => {
-  const { data: upload } = await api.post('/api/uploads/signature', {
-    assetType,
-  });
-  const body = new FormData();
-  body.append('file', file);
-  body.append('api_key', upload.apiKey);
-  body.append('folder', upload.folder);
-  body.append('public_id', upload.publicId);
-  body.append('timestamp', String(upload.timestamp));
-  body.append('signature', upload.signature);
-
-  const { data } = await axios.post(upload.uploadUrl, body);
-  if (!data.secure_url) {
-    throw new Error('Cloudinary did not return an uploaded file URL');
+  const extensionsByType = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov',
+  };
+  const extension = extensionsByType[file.type];
+  if (!extension) {
+    throw new Error('Unsupported media file type');
   }
-  return data.secure_url;
+
+  const folders = {
+    avatar: 'avatars',
+    'hall-image': 'halls',
+    'hall-video': 'halls',
+  };
+  const folder = folders[assetType];
+  if (!folder) {
+    throw new Error('Unsupported upload type');
+  }
+
+  const token = getToken();
+  if (!token) {
+    throw new Error('Sign in before uploading media');
+  }
+
+  const upload = await uploadPresigned(
+    `hallhub/${folder}/${crypto.randomUUID()}.${extension}`,
+    file,
+    {
+      access: 'public',
+      handleUploadUrl: `${API_BASE}/api/uploads/presigned`,
+      clientPayload: assetType,
+      headers: { Authorization: `Bearer ${token}` },
+      contentType: file.type === 'image/jpg' ? 'image/jpeg' : file.type,
+    }
+  );
+
+  return upload.url;
 };

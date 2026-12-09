@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
-const { uploadBufferToCloudinary } = require('../services/cloudinary');
 
 const hallsUploadDir = path.join(__dirname, '..', 'uploads', 'halls');
 const avatarsUploadDir = path.join(__dirname, '..', 'uploads', 'avatars');
@@ -96,10 +95,6 @@ const uploadAvatar = multer({
 });
 
 const persistUploadedFiles = async (req, res, next) => {
-  if (process.env.VERCEL !== '1') {
-    return next();
-  }
-
   const files = req.file
     ? [req.file]
     : Object.values(req.files || {}).flat();
@@ -108,18 +103,15 @@ const persistUploadedFiles = async (req, res, next) => {
     return next();
   }
 
-  try {
-    for (const file of files) {
-      const resourceType = file.mimetype.startsWith('video/') ? 'video' : 'image';
-      const folder = file.fieldname === 'avatar' ? 'hallhub/avatars' : 'hallhub/halls';
-      const uploaded = await uploadBufferToCloudinary(file.buffer, folder, resourceType);
-      file.path = uploaded.secure_url;
-      file.filename = uploaded.public_id;
-    }
-    return next();
-  } catch (error) {
+  if (process.env.VERCEL === '1') {
+    const error = new Error(
+      'Upload media directly to Vercel Blob before saving this form'
+    );
+    error.status = 400;
     return next(error);
   }
+
+  return next();
 };
 
 module.exports = {

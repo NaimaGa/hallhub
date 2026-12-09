@@ -10,6 +10,7 @@
     "start": "serve -s dist -l tcp://0.0.0.0:$PORT"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "axios": "^1.19.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -18,11 +19,14 @@
     "recharts": "^3.10.1",
     "serve": "^14.2.4"
   },
+  "overrides": {
+    "zod": "4.6.7"
+  },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
     "vite": "^5.4.19"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19.0"
   }
 }

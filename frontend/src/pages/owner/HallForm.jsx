@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { API_BASE } from '../../utils/auth';
 import api, { getApiError } from '../../utils/api';
 import {
-  cloudinaryUploadsEnabled,
+  blobUploadsEnabled,
   uploadAsset,
 } from '../../utils/uploads';
 
@@ -202,7 +202,7 @@ function HallForm() {
       setSaving(true);
 
       let body;
-      if (cloudinaryUploadsEnabled) {
+      if (blobUploadsEnabled) {
         const images = await Promise.all(
           newFiles.map((file) => uploadAsset(file, 'hall-image'))
         );

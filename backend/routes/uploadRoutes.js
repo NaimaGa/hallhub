@@ -1,23 +1,31 @@
 const express = require('express');
+const { handleUploadPresigned } = require('@vercel/blob/client');
 const { protect } = require('../middleware/authMiddleware');
-const { createSignedUpload } = require('../services/cloudinary');
+const { createSignedBlobUpload } = require('../services/blob');
 
 const router = express.Router();
 
-router.post('/signature', protect, (req, res, next) => {
-  const { assetType } = req.body;
-  if (
-    assetType !== 'avatar' &&
-    !['hotel_owner', 'admin'].includes(req.user.role)
-  ) {
-    return res.status(403).json({ message: 'Only hotel owners can upload hall media' });
+router.post(
+  '/presigned',
+  (req, res, next) => {
+    if (req.body?.type === 'blob.upload-completed') {
+      return next();
+    }
+    return protect(req, res, next);
+  },
+  async (req, res, next) => {
+    try {
+      const result = await handleUploadPresigned({
+        body: req.body,
+        request: req,
+        getSignedToken: (pathname, clientPayload) =>
+          createSignedBlobUpload(pathname, clientPayload, req.user?.role),
+      });
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
   }
-
-  try {
-    return res.status(200).json(createSignedUpload(assetType));
-  } catch (error) {
-    return next(error);
-  }
-});
+);
 
 module.exports = router;

@@ -4,8 +4,8 @@ const User = require('../models/User');
 const Hotel = require('../models/Hotel');
 const {
   deleteStoredMedia,
-  isCloudinaryAssetUrl,
-} = require('../services/cloudinary');
+  isBlobAssetUrl,
+} = require('../services/blob');
 
 const ALLOWED_REGISTER_ROLES = ['customer', 'hotel_owner'];
 
@@ -244,7 +244,7 @@ const updateProfile = async (req, res) => {
     }
 
     if (req.body.avatarUrl !== undefined) {
-      if (!isCloudinaryAssetUrl(req.body.avatarUrl, 'image')) {
+      if (!isBlobAssetUrl(req.body.avatarUrl, 'image', 'avatars')) {
         return res.status(400).json({ message: 'Invalid uploaded avatar URL' });
       }
       const previousAvatarUrl = user.avatarUrl;
@@ -253,10 +253,7 @@ const updateProfile = async (req, res) => {
       await deleteStoredMedia([previousAvatarUrl], 'avatars');
     } else if (req.file) {
       const previousAvatarUrl = user.avatarUrl;
-      user.avatarUrl =
-        req.file.path?.startsWith('https://res.cloudinary.com/')
-          ? req.file.path
-          : `/uploads/avatars/${req.file.filename}`;
+      user.avatarUrl = `/uploads/avatars/${req.file.filename}`;
       await user.save();
       await deleteStoredMedia([previousAvatarUrl], 'avatars');
     } else {

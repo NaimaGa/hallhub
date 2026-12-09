@@ -11,7 +11,7 @@ import {
 } from '../../utils/auth';
 import api, { getApiError } from '../../utils/api';
 import {
-  cloudinaryUploadsEnabled,
+  blobUploadsEnabled,
   uploadAsset,
 } from '../../utils/uploads';
 
@@ -121,7 +121,7 @@ function CustomerProfile() {
       setSaving(true);
 
       let body;
-      if (cloudinaryUploadsEnabled) {
+      if (blobUploadsEnabled) {
         const avatarUrl = avatarFile
           ? await uploadAsset(avatarFile, 'avatar')
           : '';

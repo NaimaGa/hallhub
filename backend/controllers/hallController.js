@@ -3,15 +3,13 @@ const Hall = require('../models/Hall');
 const Hotel = require('../models/Hotel');
 const {
   deleteStoredMedia,
-  isCloudinaryAssetUrl,
-} = require('../services/cloudinary');
+  isBlobAssetUrl,
+} = require('../services/blob');
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const getUploadedMediaUrl = (file, folder) =>
-  file.path?.startsWith('https://res.cloudinary.com/')
-    ? file.path
-    : `/uploads/${folder}/${file.filename}`;
+  `/uploads/${folder}/${file.filename}`;
 
 const mapUploadedImages = (files = []) =>
   files.map((file) => getUploadedMediaUrl(file, 'halls'));
@@ -23,7 +21,7 @@ const getDirectImageUrls = (value) => {
   if (value === undefined) return [];
   if (
     !Array.isArray(value) ||
-    !value.every((url) => isCloudinaryAssetUrl(url, 'image'))
+    !value.every((url) => isBlobAssetUrl(url, 'image', 'halls'))
   ) {
     return null;
   }
@@ -32,7 +30,7 @@ const getDirectImageUrls = (value) => {
 
 const getDirectVideoUrl = (value) => {
   if (value === undefined || value === '') return '';
-  return isCloudinaryAssetUrl(value, 'video') ? value : null;
+  return isBlobAssetUrl(value, 'video', 'halls') ? value : null;
 };
 
 /**
